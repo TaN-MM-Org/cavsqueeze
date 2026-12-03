@@ -10,7 +10,7 @@ sources as 2 Re(c X)), so the results agree to rounding, not bit for bit:
   the continuous measurement switched on, to 1e-12 of its largest entry
   (2e-15 or less on the build machine; each entry is a sum of a few tens
   of terms of at most that size, so rounding stays near 1e-14);
-* whole solver runs (README examples 1 and 2), against SciPy's integrator
+* whole solver runs (docs examples 1 and 2), against SciPy's integrator
   driven by the 1.18 right-hand side, to 1e-9 of the largest entry of the
   final state (8e-14 measured) and 1e-6 relative in xi2 (1e-9 measured:
   xi2 comes from the small transverse variance, a difference of much larger

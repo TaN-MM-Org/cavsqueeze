@@ -17,7 +17,7 @@ DESIGN = dict(var_min=90.0, var_max=160.0, N=480, contrast=0.92, contrast_sigma=
 def test_shots_for_squeezing_returns_the_smallest_count_for_a_reachable_target():
     """With the target set to the error bar that m shots give,
     shots_for_squeezing must return m.  1.20 returned m + 1 for 1000 and
-    22116 shots in the design of README example 6, and for 23 of 40 random
+    22116 shots in the design of docs example 6, and for 23 of 40 random
     counts with a detection-variance error (the closed form rounded up)."""
     for m0 in (50, 1000, 22116):
         t = plan_tomography(ANGLES, m0, **DESIGN)["xi2_R_sigma"]
@@ -31,7 +31,7 @@ def test_shots_for_squeezing_returns_the_smallest_count_for_a_reachable_target()
         assert m == m0 and plan["xi2_R_sigma"] <= t
         # the result promises: m meets the target, m - 1 does not
         assert plan_tomography(ANGLES, m - 1, **DESIGN, **extra)["xi2_R_sigma"] > t
-    # an ordinary target is unchanged (README example 6)
+    # an ordinary target is unchanged (docs example 6)
     assert shots_for_squeezing(0.02, ANGLES, **DESIGN)[0] == 22116
 
 
@@ -65,7 +65,7 @@ def test_load_shots_csv_names_the_line_of_a_bad_value():
 
 def test_optimal_squeezing_refuses_scan_settings_that_do_not_scan():
     """n_coarse = 1 scanned t_lo alone and returned it as the best time
-    (1.20: t = 1e-6, xi2 = 0.811 for README example 1, whose best is
+    (1.20: t = 1e-6, xi2 = 0.811 for docs example 1, whose best is
     124 us); max_fine = 0 left out the fine scan; a nan points_per_period
     gave 8 fine points without a word."""
     N = 1e10
