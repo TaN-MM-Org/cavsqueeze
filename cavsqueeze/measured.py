@@ -44,11 +44,14 @@ The estimator leans only on exact structure:
   the fixed-weight fit); V_min and xi^2 uncertainties follow by the
   delta method with the analytic gradient (1, -a/r, -b/r),
   r = sqrt(a^2 + b^2).
-* A remaining bias, not corrected: V_min is the smaller of two noisy
-  eigenvalues, so it is biased low.  For a coherent state (V1 = V2,
-  C12 = 0) measured at equally spaced angles with many Gaussian shots
-  the bias tends to sqrt(pi/3) = 1.02 reported error bars (the mean of
-  the Rayleigh-distributed fitted anisotropy r).
+* A remaining bias: V_min is the smaller of two noisy eigenvalues, so
+  it is biased low.  For a coherent state (V1 = V2, C12 = 0) measured
+  at equally spaced angles with many Gaussian shots the bias tends to
+  sqrt(pi/3) = 1.02 reported error bars (the mean of the
+  Rayleigh-distributed fitted anisotropy r).  The estimate keeps it;
+  since 1.22 `squeezing_test` gives a test of squeezing and an upper
+  bound on xi2_R that are calibrated by simulation and so allow for
+  it.
 
 Detection noise: a known detection variance (measured on a reference
 state, in spin units squared) may be subtracted per angle before the
@@ -90,7 +93,8 @@ import warnings
 import numpy as np
 from scipy import stats
 
-__all__ = ["SqueezingEstimate", "estimate_squeezing",
+__all__ = ["SqueezingEstimate", "estimate_squeezing", "SqueezingTest",
+           "squeezing_test",
            "variance_tomography", "ContrastEstimate",
            "estimate_contrast", "sample_variance_sigma"]
 
@@ -651,3 +655,213 @@ def estimate_squeezing(angles, shots, N: int, contrast: float,
         n_reweight=int(n_refit), weighting_fallback=fallback,
         chi2=fit["chi2"], dof=fit["dof"], p_value=fit["p_value"],
         detection_variance_sigma=vdet_sigma)
+
+
+# ----------------------------------------------------------------------
+# a calibrated test of squeezing (new in 1.22)
+# ----------------------------------------------------------------------
+
+@dataclasses.dataclass
+class SqueezingTest:
+    """Result of `squeezing_test` (new in 1.22).
+
+    estimate : the `SqueezingEstimate` of the data.
+    p_value : the chance, for a state at the null xi2_R = xi2_null with
+        both transverse variances equal (the least favorable such state,
+        see `squeezing_test`), that the estimate comes out at or below
+        the measured xi2_R. Small: the data show xi2_R below xi2_null.
+    xi2_R_upper : one-sided upper confidence bound on xi2_R at `level`
+        (the largest null value the test does not reject); the
+        corresponding lower bound on the metrological gain is
+        -10 log10(xi2_R_upper) dB (`gain_db_lower`).
+    gain_db_lower : -10 log10(xi2_R_upper).
+    squeezed : p_value < 1 - level.
+    level, xi2_null, n_sim, shot_model, seed : the settings.
+    """
+
+    estimate: SqueezingEstimate
+    p_value: float
+    xi2_R_upper: float
+    gain_db_lower: float
+    squeezed: bool
+    level: float
+    xi2_null: float
+    n_sim: int
+    shot_model: str
+    seed: int | None
+
+
+def _batch_fit(th, s2, vdet, M, weighting):
+    """The point estimate of `estimate_squeezing` (fit and minimal
+    variance after subtracting vdet) for many rows of sample variances
+    at once: (n, K) -> (n,) minimal variances. Rows where the model
+    weights cannot proceed or settle take the sample-weighted fit, as
+    `estimate_squeezing` does; a minimal variance <= 0, which
+    `estimate_squeezing` refuses, is returned as it is (it counts as an
+    estimate below any positive observed value, the conservative
+    side)."""
+    X = np.column_stack([np.ones_like(th), np.cos(2 * th), np.sin(2 * th)])
+    gauss = np.sqrt(2.0 / (M - 1.0))
+
+    def fit(sig, y):
+        w2 = 1.0 / sig ** 2                                  # (n, K)
+        A = np.einsum("nk,ki,kj->nij", w2, X, X)
+        rhs = np.einsum("nk,ki,nk->ni", w2, X, y - vdet)
+        return np.linalg.solve(A, rhs[..., None])[..., 0]    # (n, 3)
+
+    def vmin(cab):
+        return cab[:, 0] - np.hypot(cab[:, 1], cab[:, 2])
+
+    sig = s2 * gauss
+    cab_s = fit(sig, s2)
+    if weighting == "sample":
+        return vmin(cab_s)
+    cab = cab_s.copy()
+    active = np.ones(s2.shape[0], bool)
+    failed = np.zeros(s2.shape[0], bool)
+    for _ in range(_MAX_REWEIGHT + 1):
+        raw = cab[active] @ X.T + vdet
+        bad = np.any(raw <= 0.0, axis=1)
+        new = np.where(bad[:, None], 1.0, raw) * gauss
+        done = ~bad & (np.max(np.abs(new / sig[active] - 1.0), axis=1)
+                       <= 1e-12)
+        idx = np.flatnonzero(active)
+        failed[idx[bad]] = True
+        active[idx[bad | done]] = False
+        keep = ~(bad | done)
+        if not keep.any():
+            break
+        sig[idx[keep]] = new[keep]
+        cab[idx[keep]] = fit(sig[idx[keep]], s2[idx[keep]])
+    failed |= active                                         # did not settle
+    v_model, v_sample = vmin(cab), vmin(cab_s)
+    failed |= (v_model <= 0.0) & (v_sample > 0.0)
+    return np.where(failed, v_sample, v_model)
+
+
+def squeezing_test(angles, shots, N: int, contrast: float,
+                   contrast_sigma: float = 0.0,
+                   detection_variance: float = 0.0,
+                   detection_variance_sigma: float = 0.0,
+                   weighting: str = "model", xi2_null: float = 1.0,
+                   level: float = 0.95, n_sim: int = 4000,
+                   shot_model: str = "gaussian",
+                   seed: int | None = 0) -> SqueezingTest:
+    """Is the state squeezed? A test and a one-sided confidence bound
+    that hold at their stated level (new in 1.22).
+
+    The minimal variance of `estimate_squeezing` is the smaller of two
+    noisy eigenvalues and is biased low: for a coherent state measured
+    with many shots the bias is about one error bar, so "xi2_R plus two
+    error bars below 1" claims squeezing for an unsqueezed state far
+    more often than the 2.3 % a one-sided Gaussian bound suggests. This
+    function calibrates the claim by simulation instead. Its null
+    hypothesis is xi2_R >= xi2_null (default 1, the standard quantum
+    limit). Among the states of the null it takes the one most likely
+    to fake squeezing, the state with both transverse variances equal
+    to the null value (the tests check that unequal variances fake it
+    less often), simulates `n_sim` repetitions of the experiment with
+    the same angles, shots per angle and settings, estimates each one
+    exactly as `estimate_squeezing` does, and returns the share whose
+    xi2_R comes out at or below the measured one, (1 + count) /
+    (1 + n_sim). Inverting the test (the same simulated draws for every
+    null value, solved by bisection) gives the upper bound on xi2_R.
+
+    Settings as in `estimate_squeezing` (`shot_noise` is not needed:
+    the error bars play no part). The contrast and the detection
+    variance are drawn in each simulated experiment from normal laws
+    with the given means and sigmas (truncated to (0, 1] and >= 0), as
+    estimates of them would scatter; the true contrast is taken to be
+    the one given.
+
+    shot_model : "gaussian" (default): Gaussian shots, whose sample
+        variances are drawn exactly as scaled chi-square variables.
+        "resample": the shots of all angles, each angle centered and
+        scaled to unit variance, are pooled and resampled with
+        replacement, so a non-Gaussian shot distribution (for example
+        heavy-tailed detection noise) keeps its shape. Use it when
+        `estimate_squeezing(shot_noise="empirical")` is in order; it
+        needs enough shots to show the tails.
+    n_sim : simulated experiments (at least 200); the p-value moves by
+        about sqrt(p (1 - p) / n_sim) from one `seed` to another.
+
+    Returns a `SqueezingTest`. Refuses what `estimate_squeezing`
+    refuses, a level outside (0.5, 1), an n_sim below 200, a
+    non-positive or non-finite xi2_null and an unknown shot_model.
+    """
+    est = estimate_squeezing(angles, shots, N, contrast, contrast_sigma,
+                             detection_variance, weighting, "gaussian",
+                             detection_variance_sigma)
+    lev = float(level)
+    if not (0.5 < lev < 1.0):
+        raise ValueError("level must lie in (0.5, 1)")
+    if isinstance(n_sim, bool) or not isinstance(n_sim, (int, np.integer)) \
+            or n_sim < 200:
+        raise ValueError("n_sim must be a whole number >= 200")
+    x_null = float(xi2_null)
+    if not (np.isfinite(x_null) and x_null > 0.0):
+        raise ValueError("xi2_null must be finite and > 0")
+    if shot_model not in ("gaussian", "resample"):
+        raise ValueError("shot_model must be 'gaussian' or 'resample'")
+    th = np.asarray(angles, dtype=float).ravel()
+    rows = [np.asarray(s, dtype=float).ravel() for s in shots]
+    M = np.array([r.size for r in rows], dtype=float)
+    n = int(n_sim)
+    rng = np.random.default_rng(seed)
+    if shot_model == "gaussian":
+        q = np.column_stack([rng.chisquare(m - 1.0, n) / (m - 1.0)
+                             for m in M])
+    else:
+        z = np.concatenate([(r - r.mean()) / r.std(ddof=1) for r in rows])
+        z = (z - z.mean()) / z.std()
+        q = np.column_stack([np.var(z[rng.integers(0, z.size, (n, int(m)))],
+                                    axis=1, ddof=1) for m in M])
+    c = float(contrast)
+    cs = float(contrast_sigma)
+    c_sim = np.full(n, c)
+    if cs > 0.0:
+        c_sim = c + cs * rng.standard_normal(n)
+        c_sim = np.clip(c_sim, 1e-12, 1.0)
+    vd = float(detection_variance)
+    vds = float(detection_variance_sigma)
+    vd_true = np.full(n, vd)
+    if vds > 0.0:
+        vd_true = np.maximum(vd + vds * rng.standard_normal(n), 0.0)
+    used = est.weighting      # the weights the data's own fit ended with
+
+    def xi_sim(x0):
+        v0 = x0 * N * c * c / 4.0
+        s2 = (v0 + vd_true)[:, None] * q
+        vm = _batch_fit(th, s2, vd, M, used)
+        return 4.0 * vm / (N * c_sim * c_sim)
+
+    t_obs = est.xi2_R
+
+    def p_of(x0):
+        return (1.0 + np.count_nonzero(xi_sim(x0) <= t_obs)) / (1.0 + n)
+
+    with np.errstate(all="ignore"):
+        p = float(p_of(x_null))
+        alpha = 1.0 - lev
+        # p falls as the null value grows (larger states rarely give an
+        # estimate this low); the bound is where it crosses alpha:
+        # bracket it, then bisect
+        lo, hi = t_obs * 0.5, t_obs * 2.0
+        while p_of(lo) < alpha and lo > 1e-12 * t_obs:
+            lo *= 0.5
+        while p_of(hi) >= alpha and hi < 1e12 * t_obs:
+            hi *= 2.0
+        for _ in range(60):
+            mid = np.sqrt(lo * hi)
+            if p_of(mid) >= alpha:
+                lo = mid
+            else:
+                hi = mid
+            if hi / lo - 1.0 < 1e-6:
+                break
+    upper = float(lo)
+    return SqueezingTest(estimate=est, p_value=p, xi2_R_upper=upper,
+                         gain_db_lower=float(-10.0 * np.log10(upper)),
+                         squeezed=bool(p < 1.0 - lev), level=lev,
+                         xi2_null=x_null, n_sim=n, shot_model=shot_model,
+                         seed=seed)

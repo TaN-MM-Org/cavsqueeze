@@ -9,9 +9,10 @@ from .cumulant import Rates, State, product_state, rotate, evolve, evolve_meanfi
 from .protocols import (css_x, optimal_squeezing, plain_squeezed_readout, pulse,
                         ramsey_cumulant, ramsey_meanfield, squeezing_after,
                         squeezing_trace, twist, twist_imperfect, twist_untwist)
-from .measured import (ContrastEstimate, SqueezingEstimate,
+from .measured import (ContrastEstimate, SqueezingEstimate, SqueezingTest,
                        estimate_contrast, estimate_squeezing,
-                       sample_variance_sigma, variance_tomography)
+                       sample_variance_sigma, squeezing_test,
+                       variance_tomography)
 from .records import load_shots_csv, save_shots_csv
 from .lab import plan_tomography, shots_for_squeezing
 from .calibration import ProjectionNoiseFit, calibrate_projection_noise
@@ -21,4 +22,4 @@ from .dick import (dick_allan_deviation, dick_fourier_coefficients,
                    synchronized_comparison,
                    total_clock_allan_deviation)
 
-__version__ = "1.21.1"
+__version__ = "1.22.0"
