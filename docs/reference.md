@@ -88,6 +88,11 @@ inputs, units and conventions.
 - `save_shots_csv`, `load_shots_csv`: the shot-record file format.
 - `estimate_contrast` (returns `ContrastEstimate`): fringe contrast
   and its error bar.
+- `squeezing_test` (returns `SqueezingTest`; new in 1.22): is the state
+  squeezed? A p-value for `xi2_R` below a null value (default 1) and a
+  one-sided upper bound on `xi2_R`, both calibrated by simulating the
+  experiment, so that the low bias of the minimal variance does not
+  fake squeezing (example 16).
 - `estimate_squeezing` (returns `SqueezingEstimate`) and the fit behind
   it, `variance_tomography`: squeezing parameters and error bars
   from tomography shots. Options (new in 1.16): `weighting="model"`

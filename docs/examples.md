@@ -1,7 +1,7 @@
 # Examples
 
 Each example runs as written, and the output shown is what it printed
-with cavsqueeze 1.21.0. All device values are illustrative
+with cavsqueeze 1.21.0 (example 16: 1.22.0). All device values are illustrative
 (chosen to show the behavior), not the values of a specific
 experiment. Examples that draw random numbers use a fixed seed.
 
@@ -686,3 +686,62 @@ larger. In the tests, over 200 such calibrations, the scatter of `c1` is
 the fit gives `p < 0.05` for 66 of the 200 without it and 7 with it.
 An error that all points share (a wrong scale of `N`) cannot be seen in
 these data and is not covered.
+
+## 16. Is the state squeezed?
+
+```python
+import numpy as np
+from cavsqueeze import squeezing_test
+
+# Illustrative tomography of an unsqueezed state at the standard quantum
+# limit: 1000 spins, Ramsey contrast 0.9, 9 angles, 100 shots per angle.
+N, C = 1000, 0.9
+angles = np.linspace(0.0, np.pi, 9, endpoint=False)
+v_sql = N * C**2 / 4                       # variance at xi2_R = 1
+rng = np.random.default_rng(16)
+claims_rule = claims_test = 0
+for run in range(200):
+    shots = [rng.normal(0.0, np.sqrt(v_sql), 100) for _ in angles]
+    t = squeezing_test(angles, shots, N, C, n_sim=500, seed=run)
+    e = t.estimate
+    claims_rule += e.xi2_R + 1.645 * e.xi2_R_sigma < 1   # "1.645 error bars below 1"
+    claims_test += t.squeezed                            # p < 0.05
+print(f"unsqueezed state, 200 runs: squeezing claimed by the error-bar rule "
+      f"{claims_rule} times, by squeezing_test {claims_test} times")
+
+# One run of a squeezed state (true xi2_R = 0.7)
+V1, V2 = 0.7 * v_sql, 5 * v_sql
+var = 0.5 * (V1 + V2) + 0.5 * (V1 - V2) * np.cos(2 * angles)
+shots = [rng.normal(0.0, np.sqrt(v), 100) for v in var]
+t = squeezing_test(angles, shots, N, C, contrast_sigma=0.01)
+print(f"squeezed state: xi2_R = {t.estimate.xi2_R:.3f} +/- "
+      f"{t.estimate.xi2_R_sigma:.3f}, p-value {t.p_value:.4f}, "
+      f"95 % upper bound {t.xi2_R_upper:.3f} (gain at least "
+      f"{t.gain_db_lower:.2f} dB)")
+```
+
+```
+unsqueezed state, 200 runs: squeezing claimed by the error-bar rule 61 times, by squeezing_test 10 times
+squeezed state: xi2_R = 0.765 +/- 0.089, p-value 0.0100, 95 % upper bound 0.946 (gain at least 0.24 dB)
+```
+
+The smallest variance that `estimate_squeezing` fits is the smaller of
+two noisy numbers, so it comes out low by about one error bar for a
+state that is not squeezed. A claim of squeezing read off the error
+bar ("`xi2_R` more than 1.645 error bars below 1", one-sided 5 %) is
+then made far more often than 5 % of the time: here 61 times in 200
+runs of a state at the standard quantum limit. `squeezing_test` (new
+in 1.22) calibrates the claim instead. It simulates the experiment many
+times (`n_sim`, with the same angles and shots per angle) for a state at
+the null value `xi2_null` (default 1) with two equal variances, the
+null state most likely to fake squeezing, estimates each copy exactly
+as `estimate_squeezing` does, and returns as the p-value the share
+that came out at or below the measured `xi2_R`. Here it claims
+squeezing 10 times in 200 runs (5 % of 200 is 10). Inverting the test
+gives a one-sided upper bound on `xi2_R` at `level`, and so a lower
+bound on the metrological gain. A contrast error (`contrast_sigma`) and
+a detection-variance error (`detection_variance_sigma`) are drawn anew
+in each simulated copy. For shots that are not Gaussian,
+`shot_model="resample"` draws the simulated shots from the measured
+ones (each angle centered and scaled); see the limits for how well
+that works with heavy tails.

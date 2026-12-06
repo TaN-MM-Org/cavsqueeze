@@ -210,9 +210,17 @@ by `shots_for_squeezing`).
 - The fitted smallest variance is the smaller of two noisy numbers and
   is biased low. For a coherent state (two equal variances) measured at
   equally spaced angles the bias is about one reported error bar, so
-  such a state can look slightly squeezed. This bias is not
-  corrected; compare with the error bar before claiming squeezing of
-  about that size.
+  such a state can look slightly squeezed. The estimate is not
+  corrected. To claim squeezing, use `squeezing_test` (new in 1.22),
+  whose p-value and upper bound are calibrated by simulation (example
+  16). It assumes the true contrast is the one given, takes the state
+  with two equal variances as the one most likely to fake squeezing
+  (checked in simulations, not proved), and its p-value carries a
+  Monte Carlo error of about `sqrt(p (1 - p) / n_sim)`. With
+  heavy-tailed shots `shot_model="resample"` is far better than the
+  Gaussian model but not exact: with Student-t shots (5 degrees of
+  freedom, 400 per angle) it claimed squeezing for 10.7 % of
+  unsqueezed states at the 5 % level.
 - The clock and magnetometer formulas use linear error propagation
   around the operating point (the same approximation that defines
   `xi2_R`).

@@ -1,6 +1,6 @@
 # How the results are checked
 
-297 tests run on every push to `main` and every pull request, on
+303 tests run on every push to `main` and every pull request, on
 Python 3.10, 3.11, 3.12, 3.13 and 3.14, and once more on Python 3.10
 with the oldest versions the package allows (NumPy 1.24.0, SciPy 1.10.0,
 Matplotlib 3.7.0, QuTiP 5.0.0). A further job runs on Python 3.14
@@ -196,6 +196,29 @@ few minutes; most of it is one test of the trajectory solver.
   (see [Limits](limits.md#limits)) is between 0.85 and 1.3 reported error bars
   over 400 experiments; the expected value for many shots is
   `sqrt(pi/3) = 1.02`.
+- `squeezing_test` (new in 1.22): the vectorized fit used in its
+  simulations returns the minimal variance of `estimate_squeezing` to
+  1e-10 for 120 data sets (3, 5 and 30 shots per angle, with and
+  without detection variance), including those where the model weights
+  fall back to sample weights. Over 150 unsqueezed states at the
+  standard quantum limit (9 angles, 100 shots), it claims squeezing at
+  the 5 % level at most 15 times (7.5 expected), and so does it for a
+  state with variances 1 and 3 times the limit, while the rule
+  "`xi2_R` plus 1.645 error bars below 1" claims it at least 25 times and
+  more than twice as often. For a squeezed state (`xi2_R` = 0.7) its 95 %
+  upper bound holds 0.7 in at least 34 of 40 runs; the p-value crosses
+  0.05 at the bound (1.001 and 0.999 times the bound give p below and
+  at or above 0.05); a contrast error widens the bound; with
+  Student-t shots (5 degrees of freedom) `shot_model="resample"`
+  claims squeezing for at most 10 of 60 unsqueezed states and at least
+  5 fewer than half as often as the Gaussian model. Done once outside
+  the test suite (`n_sim=1000`, 200 shots per angle): 54 false claims
+  in 1000 unsqueezed states at the limit (5.4 %; the rule above, 248)
+  and 13 in 300 with unequal variances (4.3 %); the 95 % bound held
+  the truth in 946 of 1000 unsqueezed and 943 of 1000 squeezed runs.
+  With Student-t shots (400 per angle) the resampled test made 32
+  false claims in 300 (10.7 %), the Gaussian model 108 and the rule
+  175.
 - Fit quality (new in 1.17): the reported `chi2` equals the weighted
   sum of squared residuals recomputed in the test from the shots (to
   1e-9), for the tomography with both weightings and for the fringe.
