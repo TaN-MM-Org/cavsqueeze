@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.22.0 (2026-12-06)
+
+A calibrated answer to "is the state squeezed?". Every earlier result
+is unchanged.
+
+### Added
+
+- `squeezing_test` (returns `SqueezingTest`): a p-value for
+  `xi2_R < xi2_null` (default 1) and a one-sided upper bound on `xi2_R`
+  (with the matching lower bound on the gain in dB). The minimal
+  variance of `estimate_squeezing` is biased low by about one error bar
+  for an unsqueezed state, so a claim read off the error bar is made
+  too often (example 16: 61 of 200 runs of an unsqueezed state at the
+  one-sided 5 % level). The test simulates the experiment for the null
+  state with two equal variances (the one most likely to fake
+  squeezing; unequal variances faked it less often in every check),
+  estimates each copy exactly as `estimate_squeezing` does (a
+  vectorized copy of its fit, equal to 1e-10, fallbacks included), and
+  inverts the test for the bound with the same simulated draws. Contrast
+  and detection-variance errors are drawn in each copy;
+  `shot_model="resample"` keeps the shape of non-Gaussian shots. In
+  1000 unsqueezed states it claimed squeezing 54 times at the 5 % level
+  (the error-bar rule: 248).
+- Example 16; 6 new tests (303 in all).
+
+### Changed
+
+- The limits and the `measured` module docstring now point to
+  `squeezing_test` for claims of squeezing.
+
 ## 1.21.1 (2026-12-03)
 
 Documentation only: no code, results or printed output changed.

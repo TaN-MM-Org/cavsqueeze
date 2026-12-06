@@ -22,7 +22,8 @@ It answers these questions:
   thermal photons, loss of coherence, and uneven coupling?
 - What does that squeezing buy a clock or a magnetometer?
 - Given shot-by-shot data from an experiment, how much squeezing was
-  actually there, and with what error bar?
+  actually there, with what error bar, and is it squeezing at all or a
+  noise fluctuation?
 - How many shots does a measurement need to reach a target error bar,
   before it is taken, also when the shots are not Gaussian? And how
   large is the error bar when the detector's noise is not Gaussian?
